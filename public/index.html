@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Libros</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; }
+        button { padding: 8px 15px; margin: 5px; cursor: pointer; }
+        input, textarea { margin: 5px; padding: 8px; width: 200px; }
+    </style>
+</head>
+<body>
+    <h1>Sistema de Gestión de Libros</h1>
+    
+    <div class="section">
+        <h2>Autenticación</h2>
+        <input type="text" id="username" placeholder="Username"> 
+        <input type="text" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="login()">Login</button>
+        <button onclick="register()">Register</button>
+        <p id="tokenDisplay"></p>
+    </div>
+
+    <div class="section">
+        <h2>Libros</h2>
+        <button onclick="getBooks()">Obtener Todos los Libros</button>
+        <div id="booksList"></div>
+    </div>
+
+    <div class="section">
+        <h2>Crear Nuevo Libro</h2>
+        <input type="text" id="title" placeholder="Título">
+        <input type="text" id="author" placeholder="Autor">
+        <input type="number" id="year" placeholder="Año">
+        <button onclick="createBook()">Crear Libro</button>
+    </div>
+
+    <script>
+        let token = '';
+
+        async function makeRequest(url, options = {}) {
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': token ? `Bearer ${token}` : '',
+                        ...options.headers
+                    },
+                    ...options
+                });
+                return await response.json();
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        async function login() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    if (!email || !password) {
+        alert('Por favor, ingresa email y password!');
+        return;
+    }
+
+    const data = await makeRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+            email: email,
+            password: password
+        })
+    });
+    
+    if (data.success) {
+        token = data.data.token;
+        document.getElementById('tokenDisplay').textContent = '✅ Login exitoso! Token guardado.';
+        // Limpiar solo password por seguridad
+        document.getElementById('password').value = '';
+    } else {
+        document.getElementById('tokenDisplay').textContent = '❌ Error: ' + data.message;
+    }
+}
+
+        async function register() {
+    const username = document.getElementById('username').value;
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    // Validación básica
+    if (!username || !email || !password) {
+        alert('Por favor, completa todos los campos!');
+        return;
+    }
+
+    const data = await makeRequest('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+            username: username, 
+            email: email,
+            password: password
+        })
+    });
+    
+    if (data.success) {
+        token = data.data.token;
+        document.getElementById('tokenDisplay').textContent = '✅ Registro exitoso! Token guardado.';
+        // Limpiar campos
+        document.getElementById('username').value = '';
+        document.getElementById('email').value = '';
+        document.getElementById('password').value = '';
+    } else {
+        document.getElementById('tokenDisplay').textContent = '❌ Error: ' + data.message;
+    }
+}
+
+        async function getBooks() {
+    const data = await makeRequest('/api/books');
+    
+    if (data.success) {
+        const booksList = document.getElementById('booksList');
+        booksList.innerHTML = ''; // Limpiar contenido anterior
+
+        if (data.count === 0) {
+            booksList.innerHTML = '<p>No hay libros en la biblioteca.</p>';
+            return;
+        }
+
+        // Crear tabla HTML
+        let tableHTML = `
+            <h3>Total de libros: ${data.count}</h3>
+            <table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
+                <thead>
+                    <tr style="background-color: #f2f2f2;">
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Autor</th>
+                        <th>Año</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        // Agregar cada libro a la tabla
+        data.data.forEach(book => {
+            tableHTML += `
+                <tr>
+                    <td>${book.id}</td>
+                    <td><strong>${book.title}</strong></td>
+                    <td>${book.author}</td>
+                    <td>${book.publicationYear}</td>
+                    <td style="color: ${book.status === 'disponible' ? 'green' : 'orange'};">
+                        ${book.status.toUpperCase()}
+                    </td>
+                    <td>
+                        <button onclick="deleteBook(${book.id})" style="background-color: #ff4444; color: white;">Eliminar</button>
+                    </td>
+                </tr>
+            `;
+        });
+
+        tableHTML += '</tbody></table>';
+        booksList.innerHTML = tableHTML;
+
+    } else {
+        document.getElementById('booksList').innerHTML = 
+            '<p style="color: red;">Error al cargar los libros</p>';
+    }
+}
+
+        async function createBook() {
+            const data = await makeRequest('/api/books', {
+                method: 'POST',
+                body: JSON.stringify({
+                    title: document.getElementById('title').value,
+                    author: document.getElementById('author').value,
+                    publicationYear: parseInt(document.getElementById('year').value)
+                })
+            });
+            if (data.success) {
+                alert('Libro creado exitosamente!');
+                getBooks();
+            }
+        }
+        async function deleteBook(bookId) {
+    if (confirm('¿Estás seguro de que quieres eliminar este libro?')) {
+        const data = await makeRequest(`/api/books/${bookId}`, {
+            method: 'DELETE'
+        });
+        
+        if (data.success) {
+            alert('Libro eliminado exitosamente!');
+            getBooks(); // Recargar la lista
+        } else {
+            alert('Error al eliminar el libro: ' + (data.message || ''));
+        }
+    }
+}
+    </script>
+</body>
+</html>
